@@ -1,0 +1,25 @@
+{
+  "name": "sollens",
+  "version": "0.1.0",
+  "description": "Zero-dependency Solana Transaction Inspector, Security Risk Auditor & Wallet Rent Scanner (CLI + Web UI)",
+  "type": "module",
+  "main": "src/analyzer.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "cli": "node src/cli.js",
+    "test": "node --test test/*.test.js"
+  },
+  "keywords": [
+    "solana",
+    "web3",
+    "security",
+    "devtools",
+    "transaction-inspector",
+    "rent-scanner"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "msedge-tts": "^2.1.1",
+    "playwright-core": "^1.66.0"
+  }
+}
