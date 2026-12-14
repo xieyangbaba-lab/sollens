@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SolLens — Solana Transaction X-Ray, Risk Auditor &amp; Rent Scanner</title>
+  <style>
+    :root {
+      --bg: #080b14;
+      --panel: #0f1626;
+      --panel-2: #141d31;
+      --border: #1e2a45;
+      --text: #e6edf7;
+      --muted: #8b9bb8;
+      --purple: #9945ff;
+      --mint: #14f195;
+      --danger: #ff4d6d;
+      --warn: #ffb703;
+      --info: #38bdf8;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      background: radial-gradient(circle at 12% 0%, rgba(153, 69, 255, 0.14), transparent 36%),
+                  radial-gradient(circle at 88% 8%, rgba(20, 241, 149, 0.10), transparent 32%),
+                  var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 20px 24px 36px; }
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 16px; padding-bottom: 16px; border-bottom: 1px solid var(--border);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo {
+      width: 38px; height: 38px; border-radius: 10px;
+      background: linear-gradient(135deg, var(--purple), var(--mint));
+      display: grid; place-items: center; font-weight: 800; color: #080b14; font-family: var(--mono);
+    }
+    h1 { margin: 0; font-size: 20px; letter-spacing: -0.02em; }
+    .subtitle { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+    .badges { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .pill {
+      font-size: 11px; font-family: var(--mono); padding: 5px 10px;
+      border-radius: 999px; border: 1px solid var(--border); background: var(--panel); color: var(--muted);
+    }
+    .pill.live { border-color: rgba(20, 241, 149, 0.4); color: var(--mint); }
+    nav { display: flex; gap: 10px; margin: 18px 0; flex-wrap: wrap; }
+    .tab-btn {
+      background: var(--panel); color: var(--muted); border: 1px solid var(--border);
+      padding: 10px 16px; border-radius: 10px; cursor: pointer; font-weight: 600; font-size: 13px;
+      transition: all 0.15s ease;
+    }
+    .tab-btn:hover { color: var(--text); border-color: #33466f; }
+    .tab-btn.active {
+      background: linear-gradient(135deg, rgba(153, 69, 255, 0.22), rgba(20, 241, 149, 0.12));
+      color: var(--text); border-color: var(--purple);
+    }
+    .panel {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 18px;
+    }
+    .controls { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    input, select {
+      background: var(--bg); color: var(--text); border: 1px solid var(--border);
+      border-radius: 9px; padding: 10px 12px; font-size: 13px; font-family: var(--mono);
+    }
+    input.grow { flex: 1; min-width: 260px; }
+    .btn {
+      border: 1px solid var(--border); background: var(--panel-2); color: var(--text);
+      padding: 10px 14px; border-radius: 9px; font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+    .btn:hover { border-color: #425888; }
+    .btn.primary {
+      background: linear-gradient(135deg, var(--purple), #6f2cf5);
+      border-color: transparent; color: #fff;
+    }
+    .btn.mint {
+      background: rgba(20, 241, 149, 0.12); border-color: rgba(20, 241, 149, 0.45); color: var(--mint);
+    }
+    .btn.danger {
+      background: rgba(255, 77, 109, 0.12); border-color: rgba(255, 77, 109, 0.45); color: #ff8097;
+    }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 16px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 14px; }
+    .stat-card {
+      background: var(--panel-2); border: 1px solid var(--border); border-radius: 12px; padding: 14px;
+    }
+    .stat-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+    .stat-val { font-size: 24px; font-weight: 800; margin-top: 6px; font-family: var(--mono); }
+    .stat-sub { font-size: 12px; color: var(--muted); margin-top: 4px; font-family: var(--mono); word-break: break-all; }
+    .grade-SAFE { color: var(--mint); }
+    .grade-OPTIMIZABLE, .grade-CAUTION { color: var(--warn); }
+    .grade-HIGH { color: var(--danger); }
+    .finding {
+      border-left: 4px solid var(--info); background: var(--panel-2);
+      border-radius: 8px; padding: 12px 14px; margin-top: 10px;
+    }
+    .finding.high { border-left-color: var(--danger); }
+    .finding.medium { border-left-color: var(--warn); }
+    .finding.low { border-left-color: #a78bfa; }
+    .finding-head { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 13px; }
+    .sev-tag {
+      font-size: 10px; font-family: var(--mono); padding: 2px 7px; border-radius: 5px; text-transform: uppercase;
+    }
+    .sev-high { background: rgba(255, 77, 109, 0.18); color: #ff8097; }
+    .sev-medium { background: rgba(255, 183, 3, 0.18); color: #ffd166; }
+    .sev-low { background: rgba(167, 139, 250, 0.18); color: #c4b5fd; }
+    .sev-info { background: rgba(56, 189, 248, 0.18); color: #7dd3fc; }
+    .finding-body { font-size: 12px; color: var(--muted); margin-top: 6px; line-height: 1.45; word-break: break-word; }
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 12px; font-family: var(--mono); }
+    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--border); word-break: break-all; }
+    th { color: var(--muted); font-weight: 600; }
+    .pos { color: var(--mint); }
+    .neg { color: var(--danger); }
+    .sim-banner {
+      margin-top: 12px; padding: 10px 14px; border-radius: 9px;
+      background: rgba(255, 183, 3, 0.12); border: 1px solid rgba(255, 183, 3, 0.45);
+      color: #ffd166; font-size: 12px; font-weight: 600;
+    }
+    .status-line { margin-top: 10px; font-size: 12px; color: var(--muted); font-family: var(--mono); }
+    .hidden { display: none; }
+    h3 { margin: 0 0 8px; font-size: 14px; color: var(--text); }
+    @media (max-width: 860px) { .grid-3, .grid-2 { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <div class="logo">SL</div>
+        <div>
+          <h1>SolLens</h1>
+          <p class="subtitle">Zero-Dependency Solana Transaction X-Ray, Risk Auditor &amp; Wallet Rent Scanner</p>
+        </div>
+      </div>
+      <div class="badges">
+        <span class="pill live" id="modeBadge">Checking mode...</span>
+        <span class="pill">Build Station: Winter Challenge</span>
+      </div>
+    </header>
+
+    <nav>
+      <button class="tab-btn active" data-tab="tx">1. Transaction X-Ray &amp; Risk Audit</button>
+      <button class="tab-btn" data-tab="wallet">2. Wallet Health &amp; Rent Scanner</button>
+      <button class="tab-btn" data-tab="learnings">3. Builder Notes &amp; Test Proof</button>
+    </nav>
+
+    <section id="tab-tx">
+      <div class="panel">
+        <div class="controls">
+          <select id="txNetwork">
+            <option value="devnet" selected>Solana Devnet</option>
+            <option value="mainnet">Solana Mainnet</option>
+          </select>
+          <input id="txSigInput" class="grow" placeholder="Paste any Solana transaction signature..." />
+          <button class="btn" id="btnInspectTx">Inspect Signature</button>
+          <button class="btn mint" id="btnLiveTx">Fetch Live Devnet Tx</button>
+          <button class="btn danger" id="btnRiskTx">Load High-Risk Audit Case</button>
+        </div>
+        <div class="status-line" id="txStatus">Ready — click "Fetch Live Devnet Tx" to pull a real confirmed Solana transaction.</div>
+      </div>
+      <div id="txOutput"></div>
+    </section>
+
+    <section id="tab-wallet" class="hidden">
+      <div class="panel">
+        <div class="controls">
+          <select id="walletNetwork">
+            <option value="devnet" selected>Solana Devnet</option>
+            <option value="mainnet">Solana Mainnet</option>
+          </select>
+          <input id="walletInput" class="grow" placeholder="Enter Solana wallet address (base58)..." />
+          <button class="btn primary" id="btnScanWallet">Scan Wallet</button>
+          <button class="btn mint" id="btnLiveWallet">Scan Live Devnet Address</button>
+          <button class="btn danger" id="btnRiskWallet">Load Risky Wallet Demo</button>
+        </div>
+        <div class="status-line" id="walletStatus">Scans SPL + Token-2022 accounts for locked rent and active third-party delegates.</div>
+      </div>
+      <div id="walletOutput"></div>
+    </section>
+
+    <section id="tab-learnings" class="hidden">
+      <div class="panel">
+        <h3>Automated Test Suite Verification (<span style="font-family:var(--mono);color:var(--mint)">node --test</span>)</h3>
+        <div id="testProofBox" class="status-line">Loading test results...</div>
+      </div>
+      <div class="grid-3">
+        <div class="stat-card">
+          <div class="stat-label">Learning #1 · Versioned Txs (v0/v1)</div>
+          <h3 style="margin-top:8px">Pass maxSupportedTransactionVersion: 1</h3>
+          <p class="finding-body">Devnet blocks now carry v0 and v1 transactions. Setting <code>maxSupportedTransactionVersion: 1</code> avoids <code>-32015</code> RPC errors, while ALT accounts live in <code>meta.loadedAddresses</code>.</p>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Learning #2 · Public RPC Limits</div>
+          <h3 style="margin-top:8px">Jittered Exponential Backoff for HTTP 429</h3>
+          <p class="finding-body">Devnet and Mainnet public endpoints rate-limit bursty scanning. Wrapping JSON-RPC calls with jittered exponential backoff + skipped-slot fallback keeps live block scanning reliable with zero external SDKs.</p>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Learning #3 · Wallet Hygiene</div>
+          <h3 style="margin-top:8px">Audit SPL Delegates &amp; Empty ATA Rent</h3>
+          <p class="finding-body">Combining SPL Token and Token-2022 <code>getTokenAccountsByOwner</code> calls surfaces hidden active delegates before signers get drained, while quantifying reclaimable SOL locked in zero-balance accounts.</p>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script type="module">
+    import { fetchLatestLiveTransaction, fetchTransaction, fetchWalletSnapshot } from './src/rpc.js';
+    import { analyzeTransaction, analyzeWallet, getSampleHighRiskTx, getSampleWalletAudit } from './src/analyzer.js';
+
+    let useBackend = false;
+    let lastLiveSigner = 'Vote111111111111111111111111111111111111111';
+
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+    const short = (s) => (!s || s.length <= 16 ? s : `${s.slice(0, 8)}...${s.slice(-6)}`);
+
+    async function detectMode() {
+      const badge = document.getElementById('modeBadge');
+      try {
+        const res = await fetch('/api/health');
+        if (res.ok) {
+          useBackend = true;
+          badge.textContent = 'Node API + Live RPC';
+          return;
+        }
+      } catch {}
+      useBackend = false;
+      badge.textContent = 'Browser Direct RPC';
+    }
+
+    function renderFindings(findings) {
+      if (!findings || findings.length === 0) {
+        return `<div class="finding"><div class="finding-head"><span class="sev-tag sev-info">OK</span>No security or efficiency risks detected.</div></div>`;
+      }
+      return findings.map((f) => `
+        <div class="finding ${esc(f.severity)}">
+          <div class="finding-head">
+            <span class="sev-tag sev-${esc(f.severity)}">${esc(f.severity)}</span>
+            <span>${esc(f.title)}</span>
+          </div>
+          <div class="finding-body">${esc(f.detail)}<br/><strong>Fix:</strong> ${esc(f.recommendation)}</div>
+        </div>
+      `).join('');
+    }
+
+    function renderTx(report) {
+      if (report.signers?.[0] && !report.simulated) lastLiveSigner = report.signers[0];
+      const gradeClass = report.grade.startsWith('HIGH') ? 'grade-HIGH' : `grade-${report.grade}`;
+      const simBanner = report.simulated
+        ? `<div class="sim-banner">SIMULATED AUDIT CASE — Deliberately crafted payload demonstrating SPL approveChecked, setAuthority, closeAccount, and unverified CPI detection.</div>`
+        : '';
+
+      const solRows = (report.solChanges || []).slice(0, 8).map((c) => `
+        <tr>
+          <td>${esc(short(c.account))}${c.signer ? ' (signer)' : ''}</td>
+          <td>${c.beforeSol}</td>
+          <td>${c.afterSol}</td>
+          <td class="${c.deltaSol >= 0 ? 'pos' : 'neg'}">${c.deltaSol > 0 ? '+' : ''}${c.deltaSol} SOL</td>
+        </tr>
+      `).join('') || '<tr><td colspan="4">No SOL balance changes</td></tr>';
+
+      const ixRows = (report.instructions || []).map((ix) => `
+        <tr>
+          <td>${ix.isInner ? 'CPI' : 'TOP'} #${esc(ix.index)}</td>
+          <td>${esc(ix.programName)}</td>
+          <td>${esc(ix.type)}</td>
+          <td class="${ix.verified ? 'pos' : 'neg'}">${ix.verified ? 'Verified' : 'Unverified'}</td>
+        </tr>
+      `).join('');
+
+      document.getElementById('txOutput').innerHTML = `
+        ${simBanner}
+        <div class="grid-3">
+          <div class="stat-card">
+            <div class="stat-label">Safety Score &amp; Grade</div>
+            <div class="stat-val ${gradeClass}">${report.riskScore}/100 · ${esc(report.grade)}</div>
+            <div class="stat-sub">${esc(report.findings.length)} finding(s) · Status: ${esc(report.status.toUpperCase())}</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Compute &amp; Fee Telemetry</div>
+            <div class="stat-val">${report.computeUnitsConsumed != null ? report.computeUnitsConsumed.toLocaleString() + ' CU' : 'N/A'}</div>
+            <div class="stat-sub">Fee: ${report.feeSol} SOL (${report.feeLamports} lamports)</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Transaction Metadata</div>
+            <div class="stat-val">Slot ${report.slot ?? 'N/A'}</div>
+            <div class="stat-sub">v${esc(report.version)} · ${report.accountCount} accounts (${report.altLoadedCount} ALT)</div>
+          </div>
+        </div>
+        <div class="panel" style="margin-top:14px">
+          <h3>Security &amp; Efficiency Audit Findings</h3>
+          ${renderFindings(report.findings)}
+        </div>
+        <div class="grid-2">
+          <div class="panel">
+            <h3>Program &amp; CPI Call Tree</h3>
+            <table><thead><tr><th>Scope</th><th>Program</th><th>Instruction</th><th>Trust</th></tr></thead><tbody>${ixRows}</tbody></table>
+          </div>
+          <div class="panel">
+            <h3>SOL Balance Diffs</h3>
+            <table><thead><tr><th>Account</th><th>Before</th><th>After</th><th>Delta</th></tr></thead><tbody>${solRows}</tbody></table>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderWallet(report) {
+      const gradeClass = report.grade.startsWith('HIGH') ? 'grade-HIGH' : `grade-${report.grade}`;
+      const simBanner = report.simulated
+        ? `<div class="sim-banner">SIMULATED WALLET DEMO — Demonstrates active third-party delegate detection and reclaimable empty-account rent calculation.</div>`
+        : '';
+      const rows = (report.tokenAccounts || []).slice(0, 15).map((a) => `
+        <tr>
+          <td>${esc(short(a.mint))}</td>
+          <td>${esc(a.tokenProgram)}</td>
+          <td>${a.uiAmount}</td>
+          <td class="${a.delegate ? 'neg' : 'pos'}">${a.delegate ? esc(short(a.delegate)) : 'None'}</td>
+          <td>${a.isEmpty ? a.reclaimableSol + ' SOL' : '-'}</td>
+        </tr>
+      `).join('') || '<tr><td colspan="5">No SPL or Token-2022 accounts found on this address.</td></tr>';
+
+      document.getElementById('walletOutput').innerHTML = `
+        ${simBanner}
+        <div class="grid-3">
+          <div class="stat-card">
+            <div class="stat-label">Wallet Hygiene</div>
+            <div class="stat-val ${gradeClass}">${report.hygieneScore}/100 · ${esc(report.grade)}</div>
+            <div class="stat-sub">${esc(short(report.address))}</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Reclaimable Rent</div>
+            <div class="stat-val pos">${report.reclaimableRentSol} SOL</div>
+            <div class="stat-sub">${report.emptyAccountCount} empty of ${report.totalTokenAccounts} token account(s)</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Native Balance &amp; Risk</div>
+            <div class="stat-val">${report.solBalance} SOL</div>
+            <div class="stat-sub">Active Delegates: ${report.activeDelegateCount} · Frozen: ${report.frozenAccountCount}</div>
+          </div>
+        </div>
+        <div class="panel" style="margin-top:14px">
+          <h3>Wallet Risk &amp; Optimization Findings</h3>
+          ${renderFindings(report.findings)}
+        </div>
+        <div class="panel" style="margin-top:14px">
+          <h3>SPL &amp; Token-2022 Accounts</h3>
+          <table><thead><tr><th>Mint</th><th>Program</th><th>Balance</th><th>Delegate</th><th>Rent</th></tr></thead><tbody>${rows}</tbody></table>
+        </div>
+      `;
+    }
+
+    async function loadLiveTx() {
+      const net = document.getElementById('txNetwork').value;
+      const st = document.getElementById('txStatus');
+      st.textContent = `Scanning latest confirmed ${net} slots via RPC...`;
+      try {
+        const report = useBackend
+          ? await (await fetch(`/api/live-tx?network=${encodeURIComponent(net)}`)).json()
+          : (() => fetchLatestLiveTransaction(net).then((l) => ({ ...analyzeTransaction(l.transaction, { network: l.network }), rpcLatencyMs: l.rpcLatencyMs })))();
+        const data = await report;
+        if (data.error) throw new Error(data.error);
+        document.getElementById('txSigInput').value = data.signature;
+        st.textContent = `Loaded live ${data.network} tx (${data.rpcLatencyMs ?? '-'} ms) — sig: ${data.signature}`;
+        renderTx(data);
+      } catch (e) {
+        st.textContent = `Error: ${e.message}`;
+      }
+    }
+
+    async function inspectSig() {
+      const net = document.getElementById('txNetwork').value;
+      const sig = document.getElementById('txSigInput').value.trim();
+      if (!sig) return;
+      const st = document.getElementById('txStatus');
+      st.textContent = `Fetching ${short(sig)} on ${net}...`;
+      try {
+        const data = useBackend
+          ? await (await fetch(`/api/tx/${encodeURIComponent(sig)}?network=${encodeURIComponent(net)}`)).json()
+          : analyzeTransaction((await fetchTransaction(sig, net)).transaction, { network: net });
+        if (data.error) throw new Error(data.error);
+        st.textContent = `Inspected ${data.signature} on ${data.network}`;
+        renderTx(data);
+      } catch (e) {
+        st.textContent = `Error: ${e.message}`;
+      }
+    }
+
+    async function loadRiskTx() {
+      const st = document.getElementById('txStatus');
+      const data = useBackend
+        ? await (await fetch('/api/sample/high-risk')).json()
+        : analyzeTransaction(getSampleHighRiskTx(), { simulated: true, network: 'devnet-simulation' });
+      document.getElementById('txSigInput').value = data.signature;
+      st.textContent = 'Loaded simulated high-risk audit case (SPL approveChecked + setAuthority + closeAccount).';
+      renderTx(data);
+    }
+
+    async function scanWallet(address) {
+      const net = document.getElementById('walletNetwork').value;
+      const st = document.getElementById('walletStatus');
+      if (!address) return;
+      st.textContent = `Scanning ${short(address)} on ${net}...`;
+      try {
+        const data = useBackend
+          ? await (await fetch(`/api/wallet/${encodeURIComponent(address)}?network=${encodeURIComponent(net)}`)).json()
+          : analyzeWallet(await fetchWalletSnapshot(address, net));
+        if (data.error) throw new Error(data.error);
+        st.textContent = `Scanned live ${net} address ${address}`;
+        renderWallet(data);
+      } catch (e) {
+        st.textContent = `Error: ${e.message}`;
+      }
+    }
+
+    async function loadRiskWallet() {
+      const data = useBackend
+        ? await (await fetch('/api/sample/wallet')).json()
+        : analyzeWallet(getSampleWalletAudit());
+      document.getElementById('walletInput').value = data.address;
+      document.getElementById('walletStatus').textContent = 'Loaded simulated wallet hygiene audit case.';
+      renderWallet(data);
+    }
+
+    async function loadTestProof() {
+      const box = document.getElementById('testProofBox');
+      try {
+        const res = await fetch(useBackend ? '/api/test-summary' : './test-results.json');
+        const data = await res.json();
+        if (data && data.totalTests) {
+          box.innerHTML = `<span class="pos">PASS</span> · ${data.passed}/${data.totalTests} tests passed (${data.liveDevnetChecked ? 'includes live Devnet RPC verification' : 'unit suite'}) · Last run: ${esc(data.timestamp)}`;
+          return;
+        }
+      } catch {}
+      box.textContent = 'Run `npm test` locally to generate test-results.json.';
+    }
+
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        const target = btn.dataset.tab;
+        ['tx', 'wallet', 'learnings'].forEach((id) => {
+          document.getElementById(`tab-${id}`).classList.toggle('hidden', id !== target);
+        });
+      });
+    });
+
+    document.getElementById('btnLiveTx').addEventListener('click', loadLiveTx);
+    document.getElementById('btnInspectTx').addEventListener('click', inspectSig);
+    document.getElementById('btnRiskTx').addEventListener('click', loadRiskTx);
+    document.getElementById('btnScanWallet').addEventListener('click', () => scanWallet(document.getElementById('walletInput').value.trim()));
+    document.getElementById('btnLiveWallet').addEventListener('click', () => {
+      document.getElementById('walletInput').value = lastLiveSigner;
+      scanWallet(lastLiveSigner);
+    });
+    document.getElementById('btnRiskWallet').addEventListener('click', loadRiskWallet);
+
+    await detectMode();
+    await loadTestProof();
+  </script>
+</body>
+</html>
